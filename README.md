@@ -1,6 +1,6 @@
 This repository provides R codes for ZINB-SBM and CZINB-SBM. These methods are dealt with in the following paper.
 
-Iwashige. F., Hashimoto. S. (2025). Bayesian mixture modeling using a mixture of finite mixtures with normalized inverse Gaussian weights. 	arXiv:2501.18854
+Iwashige. F. (2026). Bayesian Modeling of the Stochastic Block Model for Weighted Network Data with Zero-Inflated Negative Binomial Distribution. 	arXiv:2604.20266
 
 This repository has the following function files. Please refer to the comments for details on the model, inputs and outputs.
 
