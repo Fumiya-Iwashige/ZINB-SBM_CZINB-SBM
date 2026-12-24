@@ -27,7 +27,7 @@ str(fungusTreeNetwork)
 names(fungusTreeNetwork)
 
 node_size <- dim(fungusTreeNetwork$tree_tree)[1]
-q         <- 4
+q         <- 3
 
 A <- matrix(0, node_size, node_size)
 Y <- array(0, c(node_size, node_size, q))
@@ -35,9 +35,16 @@ Y <- array(0, c(node_size, node_size, q))
 A      <- as.matrix(fungusTreeNetwork$tree_tree)
 
 Y[,,1] <- 1; diag(Y[,,1]) <- 0
-Y[,,2] <- as.matrix(fungusTreeNetwork$covar_tree$genetic_dist)   ; diag(Y[,,2]) <- 0
-Y[,,3] <- as.matrix(fungusTreeNetwork$covar_tree$taxonomic_dist) ; diag(Y[,,3]) <- 0
-Y[,,4] <- as.matrix(fungusTreeNetwork$covar_tree$geographic_dist); diag(Y[,,4]) <- 0
+Y[,,2] <- as.matrix(fungusTreeNetwork$covar_tree$taxonomic_dist) ; diag(Y[,,2]) <- 0
+Y[,,3] <- as.matrix(fungusTreeNetwork$covar_tree$geographic_dist); diag(Y[,,3]) <- 0
+
+for (d in 2:q) {
+  upper_vals <- Y[,,d][upper.tri(Y[,,d])]
+  scaled_vals <- as.numeric(scale(upper_vals))
+  Y[,,d][upper.tri(Y[,,d])] <- scaled_vals
+  Y[,,d][lower.tri(Y[,,d])] <-
+    t(Y[,,d])[lower.tri(Y[,,d])]
+}
 
 ### Missing Link Prediction ###
 upper_indices <- which(upper.tri(A) & A > 0, arr.ind = TRUE) ## get the indices of positive values
@@ -47,11 +54,11 @@ num_mask <- floor(num_upper * 0.2) ## the number of masked edges
 
 set.seed(1234)
 ## generate test data ##
-mask_idx     <- sample(upper_indices[,1], num_mask) ## randomly select masked edges
-mask_pairs   <- upper_indices[mask_idx, ]
+mask_idx <- sample.int(nrow(upper_indices), num_mask, replace = FALSE) ## randomly select masked edges
+mask_pairs <- upper_indices[mask_idx, , drop = FALSE]
 zero_indices <- which(upper.tri(A) & A == 0, arr.ind = TRUE)
 
-sampled_zero_pairs <- zero_indices[sample(zero_indices[,1], num_mask), ] ## randomly select originally zero edges
+sampled_zero_pairs <- zero_indices[sample.int(nrow(zero_indices), num_mask, replace = FALSE), , drop = FALSE]
 test_labels <- c(rep(1, num_mask), rep(0, num_mask)) ## 0 indicates originally zero edges, and 1 indicates edges with potential weights
 
 A_train <- A
@@ -69,7 +76,7 @@ true_values_masked <- A[mask_pairs] ## store edges with potential weights
 baseline_sbm <- estimateSimpleSBM(
   netMat = A_train,
   model = "poisson",
-  covariates = list(Y[,,2],Y[,,3],Y[,,4]),
+  covariates = list(Y[,,2],Y[,,3]),
   estimOptions = list(verbosity = 0, plot = FALSE, exploreMax=10)
 )
 
@@ -77,7 +84,7 @@ baseline_sbm <- estimateSimpleSBM(
 for (reprep in 1:10) {
   z_chain <- WSBM_CZINB_DMFM_PCG_rLearn(mcmc_iter=mcmc_iter_chain,
                                         K_ini=5,
-                                        A,
+                                        A_train,
                                         Y,
                                         b_0=rep(0, q),
                                         B_0=diag(1, q, q),
