@@ -27,7 +27,7 @@ str(fungusTreeNetwork)
 names(fungusTreeNetwork)
 
 node_size <- dim(fungusTreeNetwork$tree_tree)[1]
-q         <- 3
+q         <- 4
 
 A <- matrix(0, node_size, node_size)
 Y <- array(0, c(node_size, node_size, q))
@@ -35,8 +35,9 @@ Y <- array(0, c(node_size, node_size, q))
 A      <- as.matrix(fungusTreeNetwork$tree_tree)
 
 Y[,,1] <- 1; diag(Y[,,1]) <- 0
-Y[,,2] <- as.matrix(fungusTreeNetwork$covar_tree$taxonomic_dist) ; diag(Y[,,2]) <- 0
-Y[,,3] <- as.matrix(fungusTreeNetwork$covar_tree$geographic_dist); diag(Y[,,3]) <- 0
+Y[,,2] <- as.matrix(fungusTreeNetwork$covar_tree$genetic_dist); diag(Y[,,2]) <- 0
+Y[,,3] <- as.matrix(fungusTreeNetwork$covar_tree$taxonomic_dist); diag(Y[,,3]) <- 0
+Y[,,4] <- as.matrix(fungusTreeNetwork$covar_tree$geographic_dist); diag(Y[,,4]) <- 0
 
 for (d in 2:q) {
   upper_vals <- Y[,,d][upper.tri(Y[,,d])]
@@ -46,20 +47,21 @@ for (d in 2:q) {
     t(Y[,,d])[lower.tri(Y[,,d])]
 }
 
-### Missing Link Prediction ###
+
 upper_indices <- which(upper.tri(A) & A > 0, arr.ind = TRUE) ## get the indices of positive values
 num_upper     <- nrow(upper_indices)
 
 num_mask <- floor(num_upper * 0.2) ## the number of masked edges
 
-set.seed(1234)
+set.seed(123)
 ## generate test data ##
 mask_idx <- sample.int(nrow(upper_indices), num_mask, replace = FALSE) ## randomly select masked edges
 mask_pairs <- upper_indices[mask_idx, , drop = FALSE]
 zero_indices <- which(upper.tri(A) & A == 0, arr.ind = TRUE)
 
 sampled_zero_pairs <- zero_indices[sample.int(nrow(zero_indices), num_mask, replace = FALSE), , drop = FALSE]
-test_labels <- c(rep(1, num_mask), rep(0, num_mask)) ## 0 indicates originally zero edges, and 1 indicates edges with potential weights
+test_labels <- c(rep(1, num_mask), rep(0, num_mask)) ## 0: originally zero edges, 1: artificially deleted positive edges
+
 
 A_train <- A
 for(k in 1:nrow(mask_pairs)) {
@@ -76,7 +78,7 @@ true_values_masked <- A[mask_pairs] ## store edges with potential weights
 baseline_sbm <- estimateSimpleSBM(
   netMat = A_train,
   model = "poisson",
-  covariates = list(Y[,,2],Y[,,3]),
+  covariates = list(Y[,,2], Y[,,3], Y[,,4]),
   estimOptions = list(verbosity = 0, plot = FALSE, exploreMax=10)
 )
 
@@ -120,7 +122,7 @@ post_parameters_miss <- sample_beta_r(mcmc_iter,
                                       sd_r_prop=0.5)
 
 ### compute predictive values ###
-A_pre_baseline 　　　<- fitted(baseline_sbm) ## posterior predictive means of CP-SBM based on the training data
+A_pre_baseline 　　　<- fitted(baseline_sbm) ## Plug-in predictive means of CP-SBM
 diag(A_pre_baseline) <- 0
 A_pre_ZINB <- pred_A(mcmc_iter, burn_in, A_train, Y, sol_z_miss, post_parameters_miss)
 
@@ -153,5 +155,4 @@ roc_baseline <- roc(test_labels, test_pred_baseline, quiet = TRUE)
 roc_ZINB     <- roc(test_labels, test_pred_ZINB, quiet = TRUE)
 
 cat("AUC of CP-SBM:", auc(roc_baseline), "\n")
-cat("AUC of ZINB-SBM:", auc(roc_ZINB), "\n")
-cat(rep,"th","repetition is over", "\n")
+cat("AUC of CZINB-SBM:", auc(roc_ZINB), "\n")
